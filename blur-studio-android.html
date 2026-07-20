@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>APERTURE — Foto Kita Blur Cam</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#14120F;
+    --panel:#1D1A15;
+    --panel-line:#332E24;
+    --amber:#C98A3B;
+    --amber-dim:#8a6431;
+    --focus-red:#C9432F;
+    --ink:#EDE7DA;
+    --muted:#8A8374;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font-family:'Space Grotesk',sans-serif;}
+  .mono{font-family:'JetBrains Mono',monospace;}
+
+  .wrap{max-width:1040px;margin:0 auto;padding:28px 20px 80px;}
+
+  header{display:flex;justify-content:space-between;align-items:flex-end;
+    border-bottom:1px solid var(--panel-line);padding-bottom:18px;margin-bottom:24px;flex-wrap:wrap;gap:10px;}
+  header .brand{display:flex;align-items:center;gap:12px;}
+  .aperture-mark{width:34px;height:34px;flex:none;}
+  header h1{font-size:20px;letter-spacing:0.14em;margin:0;font-weight:700;text-transform:uppercase;}
+  header p{margin:2px 0 0;color:var(--muted);font-size:12.5px;letter-spacing:0.03em;}
+  header .meta{text-align:right;color:var(--muted);font-size:11px;letter-spacing:0.08em;text-transform:uppercase;}
+
+  .layout{display:grid;grid-template-columns:1.4fr 1fr;gap:22px;}
+  @media(max-width:820px){.layout{grid-template-columns:1fr;}}
+
+  /* ---------- viewfinder ---------- */
+  .viewfinder{position:relative;background:#000;border-radius:6px;overflow:hidden;
+    aspect-ratio:4/3;border:1px solid var(--panel-line);}
+  .viewfinder video, .viewfinder canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+  .viewfinder video{visibility:hidden;}
+  .idle-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    flex-direction:column;gap:10px;color:var(--muted);font-size:13px;text-align:center;padding:20px;}
+  .idle-msg button{margin-top:6px;}
+
+  .vignette{position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(circle at center, transparent 38%, rgba(0,0,0,0.92) 100%);
+    opacity:0;transition:opacity .18s ease-out;mix-blend-mode:multiply;}
+  .vignette.active{opacity:1;}
+
+  .bracket{position:absolute;width:22px;height:22px;border-color:var(--amber);
+    transition:border-color .15s ease;}
+  .bracket.active{border-color:var(--focus-red);}
+  .b-tl{top:12px;left:12px;border-top:2px solid;border-left:2px solid;}
+  .b-tr{top:12px;right:12px;border-top:2px solid;border-right:2px solid;}
+  .b-bl{bottom:12px;left:12px;border-bottom:2px solid;border-left:2px solid;}
+  .b-br{bottom:12px;right:12px;border-bottom:2px solid;border-right:2px solid;}
+
+  .hud{position:absolute;left:12px;bottom:12px;display:flex;gap:10px;align-items:center;
+    font-size:11px;letter-spacing:0.06em;color:var(--ink);text-shadow:0 1px 3px rgba(0,0,0,.8);}
+  .hud .dot{width:7px;height:7px;border-radius:50%;background:var(--muted);}
+  .hud .dot.live{background:var(--focus-red);box-shadow:0 0 0 3px rgba(201,67,47,.25);}
+  .hud-right{position:absolute;right:12px;bottom:12px;font-size:11px;color:var(--ink);
+    text-shadow:0 1px 3px rgba(0,0,0,.8);}
+
+  /* ---------- panels ---------- */
+  .panel{background:var(--panel);border:1px solid var(--panel-line);border-radius:6px;padding:16px 16px;margin-bottom:16px;}
+  .panel h2{font-size:11px;text-transform:uppercase;letter-spacing:0.12em;color:var(--amber);
+    margin:0 0 12px;font-weight:600;}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+
+  button{background:var(--panel);color:var(--ink);border:1px solid var(--panel-line);
+    border-radius:4px;padding:9px 14px;font-family:inherit;font-size:12.5px;letter-spacing:0.02em;
+    cursor:pointer;transition:border-color .15s ease, background .15s ease;
+    touch-action:manipulation;-webkit-tap-highlight-color:transparent;}
+  button:hover{border-color:var(--amber);}
+  button:disabled{opacity:0.35;cursor:not-allowed;}
+  button.primary{background:var(--amber);border-color:var(--amber);color:#1a1509;font-weight:600;}
+  button.primary:hover{background:#d99a4f;}
+  button.danger{border-color:var(--focus-red);color:#e8b3a9;}
+  .icon-btn{padding:6px 9px;font-size:14px;line-height:1;}
+
+  .mark-btn{width:100%;padding:22px 14px;font-size:14px;text-transform:uppercase;
+    letter-spacing:0.14em;font-weight:700;border-style:dashed;border-width:2px;}
+  .mark-btn:active{background:var(--focus-red);border-color:var(--focus-red);color:#fff;}
+  .hint{color:var(--muted);font-size:11.5px;margin-top:8px;line-height:1.5;}
+
+  input[type=file]{display:none;}
+  .file-label{display:inline-block;}
+
+  .transport{display:flex;align-items:center;gap:12px;margin-top:12px;}
+  .timeline{flex:1;position:relative;height:26px;}
+  .timeline input[type=range]{width:100%;accent-color:var(--amber);}
+  .timeline .marks{position:absolute;top:0;left:0;right:0;height:100%;pointer-events:none;}
+  .timeline .tick{position:absolute;top:2px;width:2px;height:8px;background:var(--focus-red);}
+  .time-read{font-size:11.5px;color:var(--muted);min-width:92px;text-align:right;}
+
+  .marker-list{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;}
+  .marker-item{display:flex;align-items:center;gap:8px;background:#14120F;border:1px solid var(--panel-line);
+    border-radius:4px;padding:6px 8px;font-size:12px;}
+  .marker-item .t{color:var(--amber);flex:1;}
+  .marker-item .len{width:64px;background:transparent;border:none;color:var(--ink);font-family:inherit;font-size:12px;}
+  .empty-note{color:var(--muted);font-size:12px;font-style:italic;padding:8px 2px;}
+
+  .field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;}
+  .field label{font-size:11px;color:var(--muted);letter-spacing:0.04em;display:flex;justify-content:space-between;}
+  .field input[type=range]{accent-color:var(--amber);}
+
+  audio{display:none;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <svg class="aperture-mark" viewBox="0 0 100 100">
+        <circle cx="50" cy="50" r="46" fill="none" stroke="#C98A3B" stroke-width="2"/>
+        <g fill="#C98A3B" opacity="0.9">
+          <path d="M50 50 L50 12 A38 38 0 0 1 82 30 Z"/>
+          <path d="M50 50 L82 30 A38 38 0 0 1 82 70 Z" opacity="0.55"/>
+          <path d="M50 50 L82 70 A38 38 0 0 1 50 88 Z" opacity="0.3"/>
+        </g>
+        <circle cx="50" cy="50" r="10" fill="#14120F" stroke="#C98A3B" stroke-width="2"/>
+      </svg>
+      <div>
+        <h1>Aperture Cam</h1>
+        <p>Efek blur wajah mengikuti "Foto Kita Blur" — Sal Priadi</p>
+      </div>
+    </div>
+    <div class="meta">MODE · MANUAL SYNC<br>F/BLUR — ISO CUSTOM</div>
+  </header>
+
+  <div class="layout">
+
+    <!-- LEFT: viewfinder + transport -->
+    <div>
+      <div class="viewfinder" id="viewfinder">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="canvas"></canvas>
+        <div class="vignette" id="vignette"></div>
+        <div class="bracket b-tl" id="bTL"></div>
+        <div class="bracket b-tr" id="bTR"></div>
+        <div class="bracket b-bl" id="bBL"></div>
+        <div class="bracket b-br" id="bBR"></div>
+        <div class="hud"><span class="dot" id="liveDot"></span><span id="statusText">STANDBY</span></div>
+        <div class="hud-right mono" id="hudTime">00:00.0</div>
+        <div class="idle-msg" id="idleMsg">
+          <div id="idleMsgText">Kamera belum aktif.<br>Ketuk tombol di bawah untuk mulai.</div>
+          <button class="primary" id="startCamBtn">Aktifkan Kamera</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Audio · Lagu</h2>
+        <div class="row">
+          <label class="file-label">
+            <input type="file" id="audioFile" accept="audio/*">
+            <button id="chooseAudioBtn">Unggah lagu (mp3)</button>
+          </label>
+          <button id="playBtn" disabled>▶ Putar</button>
+          <button id="resetBtn" class="danger">Ulang dari awal</button>
+        </div>
+        <div class="transport">
+          <span class="mono time-read" id="curTime">00:00.0</span>
+          <div class="timeline">
+            <input type="range" id="seek" min="0" max="100" value="0" step="0.1" disabled>
+            <div class="marks" id="tickLayer"></div>
+          </div>
+          <span class="mono time-read" id="durTime">00:00.0</span>
+        </div>
+        <p class="hint">Unggah file lagu milikmu sendiri (situs ini tidak menyertakan lagu berhak cipta apa pun). Sinkronisasi dilakukan dengan menandai sendiri momen kata "blur" muncul — lihat panel di kanan.</p>
+      </div>
+    </div>
+
+    <!-- RIGHT: marking + settings -->
+    <div>
+      <div class="panel">
+        <h2>Tandai Kata "Blur"</h2>
+        <button class="mark-btn primary" id="markBtn" disabled>Tap saat dengar "blur"</button>
+        <p class="hint">Putar lagu, lalu tekan tombol ini (atau tekan <b>Spasi</b>) tepat setiap kali kata itu muncul. Wajah di kamera akan otomatis blur sesaat di titik itu — setiap kali diputar ulang.</p>
+      </div>
+
+      <div class="panel">
+        <h2>Daftar Penanda (<span id="markerCount">0</span>)</h2>
+        <div class="marker-list" id="markerList">
+          <div class="empty-note">Belum ada penanda. Mulai putar lagu lalu tap tombol di atas.</div>
+        </div>
+        <div class="row" style="margin-top:10px;">
+          <button id="exportBtn" class="icon-btn">Ekspor JSON</button>
+          <label class="file-label">
+            <input type="file" id="importFile" accept="application/json">
+            <button id="importBtn" class="icon-btn">Impor JSON</button>
+          </label>
+          <button id="clearBtn" class="icon-btn danger">Hapus semua</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Pengaturan Efek</h2>
+        <div class="field">
+          <label><span>Intensitas blur</span><span class="mono" id="blurVal">18px</span></label>
+          <input type="range" id="blurAmt" min="4" max="40" value="18">
+        </div>
+        <div class="field">
+          <label><span>Durasi tiap blur</span><span class="mono" id="durVal">650 ms</span></label>
+          <input type="range" id="hitDur" min="150" max="2000" step="50" value="650">
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<audio id="audio"></audio>
+
+<script>
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const vignette = document.getElementById('vignette');
+const brackets = [document.getElementById('bTL'),document.getElementById('bTR'),document.getElementById('bBL'),document.getElementById('bBR')];
+const idleMsg = document.getElementById('idleMsg');
+const statusText = document.getElementById('statusText');
+const liveDot = document.getElementById('liveDot');
+const hudTime = document.getElementById('hudTime');
+
+const audio = document.getElementById('audio');
+const audioFile = document.getElementById('audioFile');
+const chooseAudioBtn = document.getElementById('chooseAudioBtn');
+const playBtn = document.getElementById('playBtn');
+const resetBtn = document.getElementById('resetBtn');
+const seek = document.getElementById('seek');
+const curTimeEl = document.getElementById('curTime');
+const durTimeEl = document.getElementById('durTime');
+const tickLayer = document.getElementById('tickLayer');
+
+const markBtn = document.getElementById('markBtn');
+const markerList = document.getElementById('markerList');
+const markerCount = document.getElementById('markerCount');
+const exportBtn = document.getElementById('exportBtn');
+const importBtn = document.getElementById('importBtn');
+const importFile = document.getElementById('importFile');
+const clearBtn = document.getElementById('clearBtn');
+
+const blurAmt = document.getElementById('blurAmt');
+const blurVal = document.getElementById('blurVal');
+const hitDur = document.getElementById('hitDur');
+const durVal = document.getElementById('durVal');
+
+let markers = []; // seconds
+let stream = null;
+let rafId = null;
+let lastMarkTime = -10;
+
+function fmt(t){
+  if(!isFinite(t)) t = 0;
+  const m = Math.floor(t/60);
+  const s = (t%60).toFixed(1).padStart(4,'0');
+  return String(m).padStart(2,'0')+':'+s;
+}
+
+// ---------- camera ----------
+const startCamBtn = document.getElementById('startCamBtn');
+const idleMsgText = document.getElementById('idleMsgText');
+
+async function tryGetStream(){
+  // Coba beberapa kombinasi constraint dari yang paling spesifik ke paling longgar,
+  // karena banyak browser Android tidak konsisten menangani facingMode ketat.
+  const attempts = [
+    {video:{facingMode:{ideal:'user'}}, audio:false},
+    {video:true, audio:false}
+  ];
+  let lastErr = null;
+  for(const constraints of attempts){
+    try{
+      return await navigator.mediaDevices.getUserMedia(constraints);
+    }catch(err){
+      lastErr = err;
+    }
+  }
+  throw lastErr;
+}
+
+startCamBtn.addEventListener('click', async ()=>{
+  startCamBtn.disabled = true;
+  startCamBtn.textContent = 'Membuka kamera…';
+
+  if(!window.isSecureContext){
+    idleMsgText.innerHTML = 'Halaman ini perlu dibuka lewat <b>HTTPS</b> (atau localhost).<br>Browser Android memblokir kamera di luar itu — coba unggah/host filenya, jangan buka langsung dari file.';
+    startCamBtn.disabled = false;
+    startCamBtn.textContent = 'Coba Lagi';
+    return;
+  }
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    idleMsgText.innerHTML = 'Browser ini tidak mendukung akses kamera web.<br>Coba pakai Chrome versi terbaru di Android.';
+    startCamBtn.disabled = false;
+    startCamBtn.textContent = 'Coba Lagi';
+    return;
+  }
+
+  try{
+    stream = await tryGetStream();
+    video.srcObject = stream;
+    await video.play();
+    idleMsg.style.display = 'none';
+    statusText.textContent = 'LIVE';
+    liveDot.classList.add('live');
+    resizeCanvas();
+    drawLoop();
+  }catch(err){
+    let msg = 'Tidak bisa mengakses kamera. Coba lagi.';
+    switch(err && err.name){
+      case 'NotAllowedError':
+      case 'PermissionDeniedError':
+        msg = 'Izin kamera ditolak.<br>Buka <b>ikon kunci/info di address bar</b> → Izin situs → Kamera → Izinkan, lalu muat ulang halaman.';
+        break;
+      case 'NotFoundError':
+      case 'DevicesNotFoundError':
+        msg = 'Kamera tidak ditemukan di perangkat ini.<br>Pastikan tidak ada aplikasi lain yang sedang memakai kamera.';
+        break;
+      case 'NotReadableError':
+      case 'TrackStartError':
+        msg = 'Kamera sedang dipakai aplikasi lain.<br>Tutup aplikasi kamera/video call lain lalu coba lagi.';
+        break;
+      case 'OverconstrainedError':
+        msg = 'Kamera depan tidak tersedia dengan pengaturan ini.<br>Coba lagi — sistem akan memakai kamera default.';
+        break;
+      case 'SecurityError':
+        msg = 'Akses kamera diblokir oleh pengaturan keamanan browser.<br>Pastikan halaman dibuka lewat HTTPS.';
+        break;
+    }
+    idleMsgText.innerHTML = msg;
+    startCamBtn.disabled = false;
+    startCamBtn.textContent = 'Coba Lagi';
+  }
+});
+
+function resizeCanvas(){
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width;
+  canvas.height = rect.height;
+}
+window.addEventListener('resize', resizeCanvas);
+window.addEventListener('orientationchange', ()=> setTimeout(resizeCanvas, 250));
+video.addEventListener('loadedmetadata', resizeCanvas);
+
+function activeBlurAmount(now){
+  const dur = parseInt(hitDur.value,10)/1000;
+  for(const t of markers){
+    const dt = now - t;
+    if(dt >= -0.02 && dt <= dur){
+      // ease in/out envelope 0..1..0
+      const prog = dt/dur;
+      const env = Math.sin(Math.PI*Math.min(Math.max(prog,0),1));
+      return env;
+    }
+  }
+  return 0;
+}
+
+function drawLoop(){
+  rafId = requestAnimationFrame(drawLoop);
+  if(!video.videoWidth) return;
+  const now = audio.currentTime || 0;
+  const isPlaying = !audio.paused && !audio.ended;
+  const env = isPlaying ? activeBlurAmount(now) : 0;
+  const amt = parseInt(blurAmt.value,10) * env;
+
+  ctx.filter = amt > 0.5 ? `blur(${amt.toFixed(1)}px)` : 'none';
+  // cover-fit draw
+  const cw = canvas.width, ch = canvas.height;
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const scale = Math.max(cw/vw, ch/vh);
+  const dw = vw*scale, dh = vh*scale;
+  ctx.drawImage(video, (cw-dw)/2, (ch-dh)/2, dw, dh);
+  ctx.filter = 'none';
+
+  const on = env > 0.15;
+  vignette.classList.toggle('active', on);
+  brackets.forEach(b=>b.classList.toggle('active', on));
+
+  hudTime.textContent = fmt(now);
+}
+
+// ---------- audio ----------
+chooseAudioBtn.addEventListener('click', ()=> audioFile.click());
+audioFile.addEventListener('change', ()=>{
+  const f = audioFile.files[0];
+  if(!f) return;
+  const url = URL.createObjectURL(f);
+  audio.src = url;
+  audio.load();
+  playBtn.disabled = false;
+  seek.disabled = false;
+  markBtn.disabled = false;
+  chooseAudioBtn.textContent = f.name.length>26 ? f.name.slice(0,24)+'…' : f.name;
+});
+
+audio.addEventListener('loadedmetadata', ()=>{
+  seek.max = audio.duration;
+  durTimeEl.textContent = fmt(audio.duration);
+});
+audio.addEventListener('timeupdate', ()=>{
+  if(!seekDragging) seek.value = audio.currentTime;
+  curTimeEl.textContent = fmt(audio.currentTime);
+});
+audio.addEventListener('ended', ()=>{ playBtn.textContent = '▶ Putar'; });
+
+let seekDragging = false;
+seek.addEventListener('input', ()=>{ seekDragging = true; curTimeEl.textContent = fmt(parseFloat(seek.value)); });
+seek.addEventListener('change', ()=>{ audio.currentTime = parseFloat(seek.value); seekDragging = false; });
+
+playBtn.addEventListener('click', ()=>{
+  if(audio.paused){ audio.play(); playBtn.textContent = '⏸ Jeda'; statusTextIfIdle(); }
+  else { audio.pause(); playBtn.textContent = '▶ Putar'; }
+});
+resetBtn.addEventListener('click', ()=>{ audio.pause(); audio.currentTime = 0; playBtn.textContent='▶ Putar'; });
+
+function statusTextIfIdle(){
+  if(statusText.textContent === 'STANDBY') { statusText.textContent = 'LIVE'; }
+}
+
+// ---------- marking ----------
+function addMarker(t){
+  t = Math.round(t*100)/100;
+  if(markers.some(m=>Math.abs(m-t)<0.15)) return; // debounce double taps
+  markers.push(t);
+  markers.sort((a,b)=>a-b);
+  renderMarkers();
+  renderTicks();
+}
+function removeMarker(t){
+  markers = markers.filter(m=>m!==t);
+  renderMarkers();
+  renderTicks();
+}
+
+markBtn.addEventListener('click', ()=> addMarker(audio.currentTime));
+document.addEventListener('keydown', (e)=>{
+  if(e.code === 'Space' && !markBtn.disabled && document.activeElement.tagName !== 'INPUT'){
+    e.preventDefault();
+    addMarker(audio.currentTime);
+  }
+});
+
+function renderMarkers(){
+  markerCount.textContent = markers.length;
+  if(markers.length === 0){
+    markerList.innerHTML = '<div class="empty-note">Belum ada penanda. Mulai putar lagu lalu tap tombol di atas.</div>';
+    return;
+  }
+  markerList.innerHTML = '';
+  markers.forEach(t=>{
+    const row = document.createElement('div');
+    row.className = 'marker-item';
+    row.innerHTML = `<span class="t mono">${fmt(t)}</span><button class="icon-btn danger" data-t="${t}">×</button>`;
+    row.querySelector('button').addEventListener('click', (e)=> removeMarker(parseFloat(e.target.dataset.t)));
+    markerList.appendChild(row);
+  });
+}
+function renderTicks(){
+  tickLayer.innerHTML = '';
+  const dur = audio.duration || 0;
+  if(!dur) return;
+  markers.forEach(t=>{
+    const tick = document.createElement('div');
+    tick.className = 'tick';
+    tick.style.left = (t/dur*100)+'%';
+    tickLayer.appendChild(tick);
+  });
+}
+audio.addEventListener('loadedmetadata', renderTicks);
+
+// ---------- export / import ----------
+exportBtn.addEventListener('click', ()=>{
+  const blob = new Blob([JSON.stringify({markers}, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'penanda-blur.json';
+  a.click();
+});
+importBtn.addEventListener('click', ()=> importFile.click());
+importFile.addEventListener('change', ()=>{
+  const f = importFile.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = ()=>{
+    try{
+      const data = JSON.parse(reader.result);
+      if(Array.isArray(data.markers)){
+        markers = data.markers.slice().sort((a,b)=>a-b);
+        renderMarkers();
+        renderTicks();
+      }
+    }catch(err){ alert('File JSON tidak valid.'); }
+  };
+  reader.readAsText(f);
+});
+clearBtn.addEventListener('click', ()=>{
+  if(markers.length && confirm('Hapus semua penanda?')){
+    markers = [];
+    renderMarkers();
+    renderTicks();
+  }
+});
+
+// ---------- settings display ----------
+blurAmt.addEventListener('input', ()=> blurVal.textContent = blurAmt.value+'px');
+hitDur.addEventListener('input', ()=> durVal.textContent = hitDur.value+' ms');
+</script>
+</body>
+</html>
